@@ -7,7 +7,7 @@ def main() -> None:
     subparsers = parser.add_subparsers(dest="command", help="Available commands")
 
     search_parser = subparsers.add_parser("search", help="Search movies using keywords")
-    search_parser.add_argument("querycd", type=str, help="Search query")
+    search_parser.add_argument("query", type=str, help="Search query")
     BASE_DIR = Path(__file__).resolve().parent
     with open(BASE_DIR / "../data/movies.json", "r") as f:
         data = json.load(f)
