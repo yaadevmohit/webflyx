@@ -52,6 +52,10 @@ def load_movies() -> list[Movie]:
         data = json.load(f)
     return data["movies"]
 
+def load_stop_words() -> str:
+    with open(STOPWORDS_PATH, "r") as f:
+        return f.read()
+
 def format_search_result(
         doc_id: int, title: str, document: str, score: float, **metadata: Any
 ) -> SearchResult:
