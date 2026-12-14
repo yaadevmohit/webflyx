@@ -19,8 +19,8 @@ def main() -> None:
         case "search":
             print("Searching for:", args.query)
             results = search_command(args.query)
-            for i, res in enumerate(results, 1):
-                print(f"{i}. {res['title']}")
+            for res in results:
+                print(f'{res['title']}: {res['id']}')
         case "build":
             build_command()
         case _:
