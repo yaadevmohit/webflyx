@@ -1,5 +1,5 @@
 from .search_utils import DEFAULT_SEARCH_LIMIT, load_movies, CACHE_DIR
-from .preprocess import tokenize_text, has_matching_token
+from .preprocess import tokenize_text
 import pickle
 import os
 import math
@@ -11,15 +11,20 @@ def search_command(query: str, limit: int = DEFAULT_SEARCH_LIMIT) -> list[dict]:
     idx = InvertedIndex()
     idx.load()
     seen, results = set(), []
+    if limit <= 0:
+        return results
     for token in query_tokens:
         matching_doc_ids = idx.get_documents(token)
         for doc_id in matching_doc_ids:
             if doc_id in seen:
                 continue
+            seen.add(doc_id)
             doc = idx.docmap.get(doc_id)
             results.append(doc)
             if len(results) >= limit:
                 return results
+    return results     
+
 
 class InvertedIndex:
     def __init__(self):
@@ -42,13 +47,19 @@ class InvertedIndex:
 
     def get_idf(self, term: str) -> float:
         doc_count = len(self.docmap)
-        term_doc_count = len(self.index[term])
+        term_doc_count = len(self.index.get(term, set()))
         return math.log((doc_count + 1) / (term_doc_count + 1))
 
     def get_documents(self, term: str) -> list[int]:
         doc_ids = self.index.get(term, set())
         return sorted(list(doc_ids))
+
+    def get_bm25_idf(self, term: str) -> float:
+        doc_count = len(self.docmap)
+        term_doc_count = len(self.index.get(term, set()))
+        return math.log((doc_count - term_doc_count + 0.5) / (term_doc_count + 0.5) + 1)
     
+
 
     def build(self) -> None:
         movies = load_movies()
@@ -99,4 +110,11 @@ def idf_command(term: str) -> float:
 def tfidf_command(doc_id: int, term: str) -> float:
     idx = InvertedIndex()
     idx.load()
-    return idx.get_tf(doc_id, tokenize_word(term)) * idx.get_idf(tokenize_word(term))
+    tokenized_word = tokenize_word(term)
+    return idx.get_tf(doc_id, tokenized_word) * idx.get_idf(tokenized_word)
+
+def bm25_idf_command(term: str) -> float:
+    idx = InvertedIndex()
+    idx.load()
+    tokenized_word = tokenize_word(term)
+    return idx.get_bm25_idf(tokenized_word)
