@@ -2,9 +2,8 @@ from .search_utils import DEFAULT_SEARCH_LIMIT, load_movies, CACHE_DIR
 from .preprocess import tokenize_text, has_matching_token
 import pickle
 import os
-from collections import defaultdict
-
-# what is index?
+import math
+from collections import defaultdict, Counter
 
 
 def search_command(query: str, limit: int = DEFAULT_SEARCH_LIMIT) -> list[dict]:
@@ -21,22 +20,36 @@ def search_command(query: str, limit: int = DEFAULT_SEARCH_LIMIT) -> list[dict]:
             results.append(doc)
             if len(results) >= limit:
                 return results
+
 class InvertedIndex:
     def __init__(self):
         self.index = defaultdict(set)
         self.docmap: dict[int, dict] = {}
+        self.term_frequencies = defaultdict(Counter)
         self.index_path = os.path.join(CACHE_DIR, "index.pkl")
         self.docmap_path = os.path.join(CACHE_DIR, "docmap.pkl")
+        self.term_frequencies_path = os.path.join(CACHE_DIR, "term_frequencies.pkl")
 
     def __add_document(self, doc_id: int, text: str) -> None:
         tokens = tokenize_text(text)
+        curr_doc = self.term_frequencies[doc_id]
         for token in tokens:
             self.index[token].add(doc_id)
+            curr_doc[token] += 1
+
+    def get_tf(self, doc_id, term) -> int:
+        return self.term_frequencies.get(doc_id, {}).get(term, 0)      
+
+    def get_idf(self, term: str) -> float:
+        doc_count = len(self.docmap)
+        term_doc_count = len(self.index[term])
+        return math.log((doc_count + 1) / (term_doc_count + 1))
 
     def get_documents(self, term: str) -> list[int]:
         doc_ids = self.index.get(term, set())
         return sorted(list(doc_ids))
     
+
     def build(self) -> None:
         movies = load_movies()
         for movie in movies:
@@ -50,21 +63,40 @@ class InvertedIndex:
             pickle.dump(self.index, f)
         with open(self.docmap_path, "wb") as f:
             pickle.dump(self.docmap, f)
+        with open(self.term_frequencies_path, "wb") as f:
+            pickle.dump(self.term_frequencies, f)
         
     def load(self) -> None:
-        try:
-            if os.path.exists(self.index_path) and os.path.exists(self.docmap_path):
-                with open(self.index_path, "rb") as f:
-                    self.index = pickle.load(f)
-                with open(self.docmap_path, "rb") as f:
-                    self.docmap = pickle.load(f)
-            else:
-                raise FileNotFoundError("Index files not found. Please build the index first.")
-        except Exception as e:
-            raise e
+        with open(self.index_path, "rb") as f:
+            self.index = pickle.load(f)
+        with open(self.docmap_path, "rb") as f:
+            self.docmap = pickle.load(f)
+        with open(self.term_frequencies_path, "rb") as f:
+            self.term_frequencies = pickle.load(f)
 
 def build_command():
     index = InvertedIndex()
     index.build()
     index.save()
     
+def tokenize_word(word: str) -> str:
+    tokens = tokenize_text(word)
+    if len(tokens) != 1:
+        raise ValueError("Tokenization must return a single token")
+    return tokens[0]
+
+def tf_command(doc_id: int, term: str) -> int:
+    idx = InvertedIndex()
+    idx.load()
+    return idx.get_tf(doc_id, tokenize_word(term))
+
+
+def idf_command(term: str) -> float:
+    idx = InvertedIndex()
+    idx.load()
+    return idx.get_idf(tokenize_word(term))
+
+def tfidf_command(doc_id: int, term: str) -> float:
+    idx = InvertedIndex()
+    idx.load()
+    return idx.get_tf(doc_id, tokenize_word(term)) * idx.get_idf(tokenize_word(term))
